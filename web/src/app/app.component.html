@@ -117,10 +117,31 @@
           </div>
         </div>
 
-        <ul class="links" *ngIf="r.links.length">
-          <li *ngFor="let l of r.links">🤝 Played with <strong>{{ l.mate }}</strong> at {{ l.at }}</li>
-        </ul>
-        <p class="no-links" *ngIf="!r.links.length">No shared history with this squad — fresh signing.</p>
+        <div class="breakdown">
+          <div class="breakdown-track">
+            <div
+              class="breakdown-seg"
+              *ngFor="let seg of breakdown(r)"
+              [style.width.%]="breakdownWidth(seg.value, r)"
+              [style.background]="'var(--seg-' + seg.key + ')'"
+              [title]="seg.label + ': ' + (seg.value | number:'1.1-1')"
+            ></div>
+          </div>
+          <div class="breakdown-legend">
+            <span *ngFor="let seg of breakdown(r)">
+              <i class="breakdown-dot" [style.background]="'var(--seg-' + seg.key + ')'"></i>{{ seg.label }}
+            </span>
+          </div>
+        </div>
+
+        <div class="why">
+          <div class="why-label">Why this match</div>
+          <ul class="why-list">
+            <li *ngFor="let reason of reasons(r)">
+              <span class="why-icon">{{ reason.icon }}</span>{{ reason.text }}
+            </li>
+          </ul>
+        </div>
       </article>
 
       <div class="empty-results" *ngIf="!replacements.length">

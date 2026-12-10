@@ -165,4 +165,63 @@ export class AppComponent implements OnInit {
   meterWidth(score: number): number {
     return Math.max(8, Math.round((score / this.topScore) * 100));
   }
+
+  breakdown(r: Replacement): { key: string; label: string; value: number }[] {
+    return [
+      { key: 'position', label: 'Position', value: r.positionScore },
+      { key: 'chemistry', label: 'Chemistry', value: r.chemistryScore },
+      { key: 'age', label: 'Age', value: r.ageScore },
+      { key: 'foot', label: 'Foot', value: r.footScore },
+    ];
+  }
+
+  breakdownWidth(value: number, r: Replacement): number {
+    const total = r.positionScore + r.chemistryScore + r.ageScore + r.footScore;
+    return total > 0 ? Math.max(0, (value / total) * 100) : 0;
+  }
+
+  reasons(r: Replacement): { icon: string; text: string }[] {
+    const out = this.outgoingPlayer;
+    const list: { icon: string; text: string }[] = [];
+
+    list.push(
+      r.exactPosition
+        ? { icon: '🎯', text: `Exact position match — also plays ${r.position}` }
+        : {
+            icon: '🔁',
+            text: `Can cover ${out?.position ?? 'the role'} from ${r.position} (ontology fit ${(r.coverFit * 100).toFixed(0)}%)`,
+          }
+    );
+
+    if (r.links.length) {
+      list.push({
+        icon: '🤝',
+        text: `Shares history with ${r.links.length} of the squad — ${r.links
+          .slice(0, 3)
+          .map((l) => l.mate)
+          .join(', ')}${r.links.length > 3 ? ', …' : ''}`,
+      });
+    } else {
+      list.push({ icon: '🆕', text: 'No shared history with this squad — fresh signing' });
+    }
+
+    const absAgeDiff = Math.abs(r.ageDiff);
+    list.push(
+      absAgeDiff <= 3
+        ? { icon: '🎂', text: `${absAgeDiff === 0 ? 'Same age' : `${absAgeDiff}yr age gap`} as ${out?.name ?? 'outgoing player'} (age ${r.age})` }
+        : { icon: '📅', text: `${absAgeDiff}yr age gap from ${out?.name ?? 'outgoing player'}` }
+    );
+
+    if (r.foot) {
+      list.push(
+        r.sameFoot
+          ? { icon: '🦶', text: `Same preferred foot (${r.foot})` }
+          : { icon: '🦶', text: `Different foot (${r.foot} vs ${out?.foot ?? '?'})` }
+      );
+    }
+
+    list.push({ icon: '💶', text: `${this.formatValue(r.value)} — within your budget` });
+
+    return list;
+  }
 }

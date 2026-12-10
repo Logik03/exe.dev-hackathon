@@ -23,8 +23,7 @@ services:
       - ./ontology:/ontology:ro
     entrypoint: ["/bin/bash", "-c"]
     command: >
-      "cypher-shell -a bolt://neo4j:7687 -u neo4j -p footballscout -f /ontology/ontology.cypher &&
-       cypher-shell -a bolt://neo4j:7687 -u neo4j -p footballscout -f /ontology/seed.cypher"
+      "cypher-shell -a bolt://neo4j:7687 -u neo4j -p footballscout -f /ontology/ontology.cypher"
     restart: "no"
 
   backend:

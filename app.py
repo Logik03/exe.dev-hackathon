@@ -56,7 +56,7 @@ def club_players(cid):
             """
             MATCH (p:Player)-[:CURRENT_CLUB]->(:Club {id: $cid})
             OPTIONAL MATCH (p)-[:PLAYS_AS]->(pos)
-            RETURN p.id AS id, p.name AS name, pos.name AS position, p.age AS age
+            RETURN p.id AS id, p.name AS name, pos.name AS position, p.age AS age, p.foot AS foot
             ORDER BY name
             """,
             cid=cid,
@@ -73,12 +73,20 @@ WHERE cand <> out
   AND coalesce(cand.value, 0) <= $budget
   AND (cpos = pos OR (cpos)-[:CAN_COVER]-(pos))
 OPTIONAL MATCH (cpos)-[cc:CAN_COVER]-(pos)
-WITH out, club, cand, cpos, CASE WHEN cpos = pos THEN 1.0 ELSE cc.weight END AS fit
+WITH out, pos, club, cand, cpos, CASE WHEN cpos = pos THEN 1.0 ELSE cc.weight END AS fit
 OPTIONAL MATCH (cand)-[t:TEAMMATE]-(m:Player)-[:CURRENT_CLUB]->(club)
-WITH out, cand, cpos, fit,
+WITH out, pos, cand, cpos, fit,
      [x IN collect(DISTINCT {mate: m.name, at: t.club}) WHERE x.mate IS NOT NULL] AS links
 RETURN cand.id AS id, cand.name AS name, cpos.name AS position, cand.age AS age,
-       cand.value AS value, links,
+       cand.value AS value, cand.foot AS foot, links,
+       (cpos = pos) AS exactPosition,
+       fit AS coverFit,
+       (cand.foot IS NOT NULL AND cand.foot = out.foot) AS sameFoot,
+       (cand.age - out.age) AS ageDiff,
+       fit * 5 AS positionScore,
+       size(links) * 3 AS chemistryScore,
+       CASE WHEN abs(cand.age - out.age) <= 3 THEN 2 ELSE 0 END AS ageScore,
+       CASE WHEN cand.foot = out.foot THEN 1 ELSE 0 END AS footScore,
        fit * 5 + size(links) * 3
        + CASE WHEN abs(cand.age - out.age) <= 3 THEN 2 ELSE 0 END
        + CASE WHEN cand.foot = out.foot THEN 1 ELSE 0 END AS score

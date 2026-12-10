@@ -13,6 +13,7 @@ export interface Player {
   name: string;
   position: string;
   age: number;
+  foot: string | null;
 }
 
 export interface TeammateLink {
@@ -26,7 +27,16 @@ export interface Replacement {
   position: string;
   age: number;
   value: number;
+  foot: string | null;
   links: TeammateLink[];
+  exactPosition: boolean;
+  coverFit: number;
+  sameFoot: boolean;
+  ageDiff: number;
+  positionScore: number;
+  chemistryScore: number;
+  ageScore: number;
+  footScore: number;
   score: number;
 }
 

@@ -59,7 +59,9 @@ export const importPlayers = task({
         SET p.name = r.name,
             p.foot = r.foot,
             p.value = toInteger(r.market_value_in_eur),
-            p.age = duration.between(date(r.date_of_birth), date()).years
+            p.age = CASE WHEN r.date_of_birth IS NOT NULL AND r.date_of_birth <> ''
+                         THEN duration.between(date(substring(r.date_of_birth, 0, 10)), date()).years
+                         ELSE null END
         MERGE (c:Club {id: r.current_club_id})
         SET c.name = r.current_club_name,
             c.league = r.current_club_domestic_competition_id
