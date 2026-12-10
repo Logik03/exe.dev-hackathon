@@ -1,0 +1,141 @@
+<div class="app" [class.dark]="darkMode">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">⚽</span>
+      <div>
+        <h1>Football Scout</h1>
+        <p class="tagline">Graph-powered replacement finder — position, chemistry, age, foot &amp; budget.</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" (click)="darkMode = !darkMode" [attr.aria-label]="darkMode ? 'Switch to light mode' : 'Switch to dark mode'">
+        {{ darkMode ? '☀️' : '🌙' }}
+      </button>
+      <button class="btn btn-ghost" (click)="runImport()" [disabled]="importing">
+        <span class="spin" *ngIf="importing"></span>
+        {{ importing ? 'Importing…' : '⟳ Run import' }}
+      </button>
+    </div>
+  </header>
+
+  <p class="toast toast-ok" *ngIf="importMessage">{{ importMessage }}</p>
+  <p class="toast toast-err" *ngIf="error">{{ error }}</p>
+
+  <section class="stats-row">
+    <div class="stat-tile" *ngFor="let s of statTiles">
+      <span class="stat-icon">{{ s.icon }}</span>
+      <div>
+        <div class="stat-value">
+          <ng-container *ngIf="!loadingStats; else skeletonNum">{{ s.value | number }}</ng-container>
+          <ng-template #skeletonNum><span class="skeleton skeleton-num"></span></ng-template>
+        </div>
+        <div class="stat-label">{{ s.label }}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="control-card">
+    <div class="step">
+      <span class="step-num">1</span>
+      <label>
+        Club
+        <select class="select" [(ngModel)]="selectedClub" (ngModelChange)="onClubChange()">
+          <option value="" disabled selected>Select a club</option>
+          <option *ngFor="let c of clubs" [value]="c.id">{{ c.name }} · {{ c.league }}</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="step" [class.disabled]="!players.length">
+      <span class="step-num">2</span>
+      <label>
+        Outgoing player
+        <select class="select" [(ngModel)]="selectedPlayer" [disabled]="loadingPlayers || !players.length">
+          <option value="" disabled selected>{{ loadingPlayers ? 'Loading…' : 'Select a player' }}</option>
+          <option *ngFor="let p of players" [value]="p.id">{{ p.name }} — {{ p.position }}</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="step">
+      <span class="step-num">3</span>
+      <label>
+        Budget
+        <div class="budget-row">
+          <input
+            class="range"
+            type="range"
+            min="1000000"
+            max="200000000"
+            step="1000000"
+            [(ngModel)]="budget"
+          />
+          <span class="budget-value">{{ formatValue(budget) }}</span>
+        </div>
+      </label>
+    </div>
+
+    <button class="btn btn-primary find-btn" (click)="findReplacements()" [disabled]="!selectedPlayer || loadingReplacements">
+      <span class="spin" *ngIf="loadingReplacements"></span>
+      {{ loadingReplacements ? 'Scouting…' : '🔍 Find replacements' }}
+    </button>
+  </section>
+
+  <section class="results" *ngIf="hasSearched">
+    <h2 class="results-title" *ngIf="outgoingPlayer">
+      Replacing <strong>{{ outgoingPlayer.name }}</strong>
+      <span class="muted">&nbsp;({{ outgoingPlayer.position }}, age {{ outgoingPlayer.age }}) at {{ selectedClubName }}</span>
+    </h2>
+
+    <div class="cards-grid" *ngIf="!loadingReplacements; else loadingGrid">
+      <article
+        class="card pos-{{ positionGroup(r.position) }}"
+        *ngFor="let r of replacements; let i = index"
+        [style.animation-delay.ms]="i * 60"
+      >
+        <span class="crown" *ngIf="i === 0">👑 Best fit</span>
+        <div class="card-head">
+          <div class="avatar">{{ initials(r.name) }}</div>
+          <div class="card-id">
+            <h3>{{ r.name }}</h3>
+            <span class="pos-pill pos-{{ positionGroup(r.position) }}">{{ r.position }}</span>
+          </div>
+        </div>
+
+        <div class="meta-row">
+          <span>🎂 {{ r.age }}</span>
+          <span>💶 {{ formatValue(r.value) }}</span>
+        </div>
+
+        <div class="meter-wrap">
+          <div class="meter-label">
+            <span>Fit score</span>
+            <span class="meter-score">{{ r.score | number: '1.1-1' }}</span>
+          </div>
+          <div class="meter-track">
+            <div class="meter-fill" [style.width.%]="meterWidth(r.score)"></div>
+          </div>
+        </div>
+
+        <ul class="links" *ngIf="r.links.length">
+          <li *ngFor="let l of r.links">🤝 Played with <strong>{{ l.mate }}</strong> at {{ l.at }}</li>
+        </ul>
+        <p class="no-links" *ngIf="!r.links.length">No shared history with this squad — fresh signing.</p>
+      </article>
+
+      <div class="empty-results" *ngIf="!replacements.length">
+        <p>😶 No replacements found under this budget. Try raising it.</p>
+      </div>
+    </div>
+
+    <ng-template #loadingGrid>
+      <div class="cards-grid">
+        <div class="card skeleton-card" *ngFor="let _ of [1,2,3,4]"></div>
+      </div>
+    </ng-template>
+  </section>
+
+  <section class="hint" *ngIf="!hasSearched">
+    <p>👋 Pick a club and an outgoing player, set a budget, and hit <strong>Find replacements</strong> — results rank by position fit, squad chemistry, age and foot, straight from the graph.</p>
+  </section>
+</div>
