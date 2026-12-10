@@ -12,14 +12,22 @@ and the built Angular app, so there's no CORS and nothing extra to deploy.
 
 ```
 app.py                  Flask: API + serves the Angular build
+docker-compose.yml      neo4j + ontology seed + backend + frontend, one command
 requirements.txt
 .env.example            copy to .env and fill in
 ontology/
   ontology.cypher       constraints, position hierarchy, CAN_COVER weights
   seed.cypher           ~12 hand-picked players/clubs for an instant demo
+                         (not loaded automatically — see below)
 jobs/                   trigger.dev project (TypeScript)
   src/trigger/import.ts import-players task: pulls transfermarkt CSVs,
-                         writes Player/Club/PLAYED_FOR, derives TEAMMATE
+                         writes Player/Club/PLAYED_FOR, derives TEAMMATE.
+                         Requires a trigger.dev project + interactive
+                         `npx trigger.dev dev` login to actually execute.
+  scripts/run-import-standalone.mjs
+                         Same import logic, runnable directly with `node`
+                         (no trigger.dev login needed) — the path actually
+                         used to load real data during this build.
 web/                    Angular app (club -> player -> budget -> results)
 ```
 
@@ -35,76 +43,75 @@ web/                    Angular app (club -> player -> budget -> results)
 ```
 
 Data source: [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets)
-(`players.csv`, `transfers.csv`), filtered to the top 5 leagues
-(GB1, ES1, IT1, L1, FR1) to keep the dataset small.
+(`players.csv`, `transfers.csv`), filtered to the top 6 leagues
+(GB1, ES1, IT1, L1, FR1, PO1) — about 14k players, 210 clubs.
 
-## Setup
+## Quickest path: docker compose
 
-1. **Neo4j (local, Community Edition via Docker)**
-   ```bash
-   docker run -d \
-     --name football-scout-neo4j \
-     -p 7474:7474 -p 7687:7687 \
-     -e NEO4J_AUTH=neo4j/footballscout \
-     -v football-scout_neo4j_data:/data \
-     neo4j:5.26-community
-   ```
-   Browser console at http://localhost:7474, Bolt at `bolt://localhost:7687`.
-   (If you already run Neo4j Desktop/another instance locally instead of
-   Docker, just point `.env` at its bolt URI/credentials.)
+```bash
+docker compose up -d --build
+```
 
-2. **trigger.dev** — create a project, grab a "Trigger only" API key, and
-   fill in `jobs/trigger.config.ts`'s `project` field with your project ref.
-   This step is only needed for the scheduled/triggered import; skip it to
-   start with the seed data below.
+Brings up Neo4j, loads the ontology, builds and starts the Flask backend
+and the Angular dev server (with live-reload via a bind mount). Open
+http://localhost:4200 — this starts with an **empty** player/club graph
+(only the ontology), see below to load data.
 
-3. Copy env files (defaults already point at the local container):
-   ```bash
-   cp .env.example .env
-   cp jobs/.env.example jobs/.env
-   ```
-   Add `TRIGGER_SECRET_KEY` to `.env` (root) once you have it.
+## Loading data
 
-4. Install dependencies:
-   ```bash
-   python3 -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt
-   cd jobs && npm install && cd ..
-   cd web && npm install && cd ..
-   ```
+Two options, same Neo4j instance (`bolt://localhost:7687`, `neo4j` /
+`footballscout` if using docker compose):
 
-5. Load the ontology, then either the seed data (instant demo) or the full
-   trigger.dev import (real dataset):
-   ```bash
-   docker cp ontology/ontology.cypher football-scout-neo4j:/tmp/ontology.cypher
-   docker exec football-scout-neo4j cypher-shell -u neo4j -p footballscout -f /tmp/ontology.cypher
+**Real data (recommended)** — pulls real players/transfers for the 6
+leagues above and derives real `TEAMMATE` chemistry from actual transfer
+history:
+```bash
+cd jobs && npm install
+node scripts/run-import-standalone.mjs
+```
+Takes a few minutes (downloads ~40MB of CSVs the first time, caches them
+in `/tmp`). Wipes existing `Player`/`Club` nodes first, keeps the ontology.
 
-   # instant demo data (12 players across 6 clubs, real teammate history)
-   docker cp ontology/seed.cypher football-scout-neo4j:/tmp/seed.cypher
-   docker exec football-scout-neo4j cypher-shell -u neo4j -p footballscout -f /tmp/seed.cypher
-   ```
+**Fake seed (instant, for quick UI iteration)** — 12 hand-picked players,
+not loaded automatically:
+```bash
+docker cp ontology/seed.cypher <neo4j-container>:/tmp/seed.cypher
+docker exec <neo4j-container> cypher-shell -u neo4j -p footballscout -f /tmp/seed.cypher
+```
 
-## Run locally
+### The trigger.dev path (not yet wired up live)
+
+`jobs/src/trigger/import.ts` has the same import logic structured as a
+trigger.dev task — this is what should run in the final submission (it's
+a required tool per the brief). To actually execute it:
+1. Create a trigger.dev project, put its ref in `jobs/trigger.config.ts`
+   and a secret key in `jobs/.env` / `.env` (`TRIGGER_SECRET_KEY`).
+2. `cd jobs && npx trigger.dev@latest dev` — this needs an **interactive
+   browser login** the first time (prints a one-time URL), then stays
+   running to execute triggered tasks locally.
+3. `curl -X POST http://localhost:8000/api/import` (or the dashboard's
+   Test tab) actually runs it.
+
+The standalone script above is the same logic without that login step —
+useful for development, but the trigger.dev path is what the brief asks
+for and should be demoed if time allows.
+
+## Run locally without docker
 
 ```bash
 # terminal 1: Flask API
-source .venv/bin/activate && python app.py
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
 
 # terminal 2: Angular dev server (proxies /api to Flask)
-cd web && npx ng serve --proxy-config proxy.conf.json
+cd web && npm install && npx ng serve --proxy-config proxy.conf.json
 ```
 
 Open http://localhost:4200. Try club "Arsenal", outgoing player
-"Bukayo Saka", budget 80000000 — it ranks Karim Adeyemi and Jadon Sancho
-highest on position fit and age, and surfaces Sancho's/Reus's/Rashford's
-shared history via the derived `TEAMMATE` edges.
-
-To run the real import instead of the seed data:
-```bash
-cd jobs && npm run dev   # trigger.dev dev runner
-# then trigger "import-players" from the dashboard Test tab, or:
-curl -X POST http://localhost:8000/api/import
-```
+"Bukayo Saka", budget 100000000 — results are ranked with a visible score
+breakdown (position fit / chemistry / age / foot) and a "why this match"
+explanation pulled straight from the graph.
 
 ## Deploy to exe.dev
 
